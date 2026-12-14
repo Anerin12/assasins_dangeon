@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Assasin Dangeon - исследуй подземелья и сражайся с врагами">
+    <title>Assasin Dungeon</title>
+
+    <link rel="stylesheet" href="./styles/main.css">
+</head>
+<body>
+    <div class="game-container">
+
+        <header class="game-header">
+            <h1>Assasin Dungeon</h1>
+            <div class="level-info">
+                Уровень: <span id="level">1</span>
+            </div>
+        </header>
+
+        <main class="game-main">
+            <section class="game-stats">
+                <div class="stat">
+                    <span>Здоровье</span>
+                    <div class="health-bar">
+                        <div id="health-fill" class="health-fill"></div>
+                    </div>
+                    <span id="health">100 / 100</span>
+                </div>
+
+                <div class="stat">
+                    <span>Очки</span>
+                    <span id="score">0</span>
+                </div>
+            </section>
+
+            <section class="game-screen">
+                <canvas id="game-canvas" width="1280" height="768">
+                    Ваш браузер не поддерживает Canvas.
+                </canvas>
+
+                <div id="game-overlay" class="game-overlay">
+                    <h2>Assasin Dungeon</h2>
+                    <p>Исследуй подземелье и победи врагов!</p>
+                    <button id="start-button">Начать игру</button>
+                </div>
+            </section>
+
+            <section class="game-controls">
+                <p><strong>Управление:</strong></p>
+                <span>WASD / Стрелки - движение</span>
+                <span>Пробел - атака</span>
+                <span>Esc - пауза</span>
+            </section>
+        </main>
+
+        <footer class="game-footer">
+            <p>Assasin Dungeon | JavaScript ES6</p>
+        </footer>
+
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+</body>
+</html>
