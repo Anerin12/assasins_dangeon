@@ -1,9 +1,20 @@
 import mapManager from "./mapManager.js";
+import Player from "../entity/player.js";
+import Enemy from "../entity/enemy.js";
+import Bonus from "../entity/bonus.js";
+import Exit from "../entity/exit.js";
 
 class GameManager {
     constructor() {
         this.entities = [];
         this.player = null;
+
+        this.factory = {
+          Player: Player,
+          Enemy: Enemy,
+          Bonus: Bonus,
+          Exit: Exit
+        }
 
         this.isPlaying = false;
         this.lastTime = 0;
@@ -76,12 +87,7 @@ class GameManager {
     }
 
     draw() {
-        this.ctx.clearRect(
-            0,
-            0,
-            this.canvas.width,
-            this.canvas.height
-        );
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
         mapManager.draw(this.ctx);
 
@@ -89,6 +95,48 @@ class GameManager {
             entity.draw(this.ctx);
         }
     }
+
+  createEntitiesFromMap(mapData) {
+    this.entities = [];
+    this.player = null;
+
+    for (const layer of mapData.layers) {
+      if (layer.type !== "objectgroup" || !layer.visible) {
+        continue;
+      }
+
+      for (const object of layer.objects) {
+        const type = object.class || object.type;
+        const Constructor = this.factory[type];
+
+        if (!Constructor) {
+          console.warn("Неизвестный тип объекта: ", type);
+          continue;
+        }
+
+        const properties = {};
+
+        for (const property of object.properties ?? []) {
+          properties[property.name] = property.value;
+        }
+
+        const entity = new Constructor(object.x, object.y, { ...properties, name: object.name, objectId: object.id, rotation: object.rotation });
+        this.entities.push(entity);
+
+        if (type === "Player") {
+          if (this.player) {
+            throw new Error("На карте обноружено несколько игроков");
+          }
+          this.player = entity;
+        }
+
+      }
+    }
+
+    if (!this.player) {
+            throw new Error("На карте не найден Player");
+    }
+  }
 }
 
 const gameManager = new GameManager();

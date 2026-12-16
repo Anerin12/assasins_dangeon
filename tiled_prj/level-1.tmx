@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <map version="1.10" tiledversion="1.12.2" orientation="orthogonal" renderorder="right-down" width="80" height="48" tilewidth="16" tileheight="16" infinite="0" nextlayerid="13" nextobjectid="17">
  <editorsettings>
-  <export target="../public/assets/maps/lavel_1.json" format="json"/>
+  <export target="../public/assets/maps/level-1.json" format="json"/>
  </editorsettings>
  <tileset firstgid="1" source="../public/assets/images/tiles/dungeon-01.tsx"/>
  <tileset firstgid="33" source="../public/assets/images/tiles/dungeon-02.tsx"/>

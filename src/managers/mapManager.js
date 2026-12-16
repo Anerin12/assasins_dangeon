@@ -21,10 +21,7 @@ class MapManager {
     this.mapWidth = this.mapData.width;
     this.mapHeight = this.mapData.height;
 
-    console.log("Карта загружена: ", this.mapData);
-
     await this.loadTilesets(path);
-    console.log("Tilesets загружены");
   }
 
   async loadTilesets(mapPath) {
@@ -62,12 +59,6 @@ class MapManager {
           image.src = imageUrl.href;
       });
 
-      console.log("Tileset image:", {
-          src: image.src,
-          width: image.naturalWidth,
-          height: image.naturalHeight,
-          complete: image.complete
-      });
 
       this.tilesets.push({
         firstgid: tilesetInfo.firstgid,
@@ -96,13 +87,6 @@ class MapManager {
            (a, b) => a.firstgid - b.firstgid
     );
 
-    console.log("Загруженные Tilesets:", this.tilesets);
-
-    console.log(
-        "Количество Tilesets:",
-        this.tilesets.length
-    );
-
   }
 
   getTileset(gid) {
@@ -123,22 +107,7 @@ class MapManager {
   drawTile(ctx, gid, x, y) {
       if (gid === 0) {
           return;
-    }
-
-      if (!this.debugTileLogged) {
-              const tileset = this.getTileset(gid);
-
-              console.log("Первый тайл:", {
-                  gid,
-                  tileset,
-                  x,
-                  y,
-                  canvasWidth: ctx.canvas.width,
-                  canvasHeight: ctx.canvas.height
-              });
-
-              this.debugTileLogged = true;
-          }
+      }
 
       const tileset = this.getTileset(gid);
 
@@ -176,12 +145,6 @@ class MapManager {
   }
 
   drawLayer(ctx, layer) {
-    console.log(
-        "Отрисовка слоя:",
-        layer.name,
-        layer.type,
-        layer.data?.length
-    );
 
       if (!layer.visible) {
           return;
@@ -216,9 +179,6 @@ class MapManager {
 
 
   draw(ctx) {
-    console.log("Вызван draw()");
-    console.log("Размер карты:", this.mapWidth, this.mapHeight);
-    console.log("Количество слоев:", this.mapData.layers.length);
       if (!this.mapData) {
           return;
       }
