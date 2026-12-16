@@ -1,0 +1,69 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "tiledversion": "1.12.2",
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "infinite": false,
+  "width": 2,
+  "height": 2,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "nextlayerid": 3,
+  "nextobjectid": 3,
+  "layers": [
+    {
+      "id": 1,
+      "name": "flor",
+      "type": "tilelayer",
+      "x": 0,
+      "y": 0,
+      "width": 2,
+      "height": 2,
+      "opacity": 1,
+      "visible": true,
+      "data": [1, 1, 1, 0]
+    },
+    {
+      "id": 2,
+      "name": "objects",
+      "type": "objectgroup",
+      "x": 0,
+      "y": 0,
+      "opacity": 1,
+      "visible": true,
+      "objects": [
+        {
+          "id": 1,
+          "name": "player",
+          "type": "Player",
+          "x": 16,
+          "y": 16,
+          "width": 0,
+          "height": 0,
+          "rotation": 0,
+          "visible": true,
+          "point": true
+        },
+        {
+          "id": 2,
+          "name": "enemy_1",
+          "type": "Enemy",
+          "x": 32,
+          "y": 32,
+          "width": 0,
+          "height": 0,
+          "rotation": 0,
+          "visible": true,
+          "point": true
+        }
+      ]
+    }
+  ],
+  "tilesets": [
+    {
+      "firstgid": 1,
+      "source": "tileset-min.tsx"
+    }
+  ]
+}
