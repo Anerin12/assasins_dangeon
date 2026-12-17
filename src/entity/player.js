@@ -2,7 +2,7 @@ import Entity, { directionName } from "./entity.js";
 import physicManager from "../managers/physicManager.js";
 import { registry } from "../managers/registry.js";
 import soundManager from "../managers/soundManager.js";
-import { SOUNDS, TRAP_DAMAGE } from "../config/constants.js";
+import { SOUNDS, TRAP_DAMAGE, TRAP_REPEAT } from "../config/constants.js";
 
 export default class Player extends Entity {
     constructor() {
@@ -18,6 +18,10 @@ export default class Player extends Entity {
         this.keys = 0;
         this.damageCooldown = 0;
         this.fireCooldown = 0;
+
+        this.onTrap = false;   // стоит ли игрок на шипах прямо сейчас
+        this.trapTile = null;  // блок шипов, с которого получен урон
+        this.trapRepeat = 0;   // тактов до повторного урона на том же блоке
 
         this.spriteName = "player_down_1";
     }
@@ -42,7 +46,19 @@ export default class Player extends Entity {
             this.fireCooldown -= 1;
         }
 
+        // Пауза после урона обязана истекать, иначе игрок становится
+        // неуязвимым после первого же попадания.
+        if (this.damageCooldown > 0) {
+            this.damageCooldown -= 1;
+        }
+
+        // Физика сообщит о шипах под ногами, если они там есть.
+        this.onTrap = false;
         physicManager.update(this);
+
+        if (!this.onTrap) {
+            this.trapTile = null;
+        }
     }
 
     /** Выстрел в сторону взгляда: снаряд появляется у края объекта. */
@@ -108,10 +124,43 @@ export default class Player extends Entity {
         return true;
     }
 
-    /** Шипы из слоя `trap`: урон с той же паузой, что и от противника. */
+    /**
+     * Шипы из слоя `trap`.
+     *
+     * Вход на новый блок шипов ранит сразу, а пока игрок стоит на том же
+     * блоке — раз в `TRAP_REPEAT` тактов. Общая пауза после урона
+     * (`damageCooldown`) здесь не применяется: иначе шаг с одних шипов
+     * на другие не наносил бы урона.
+     */
     onTouchTrap() {
-        if (this.hurt(TRAP_DAMAGE)) {
-            soundManager.play(SOUNDS.trap);
+        this.onTrap = true;
+
+        const tile = `${this.tileX}:${this.tileY}`;
+
+        if (this.trapTile !== tile) {
+            this.trapTile = tile;
+            this.trapRepeat = TRAP_REPEAT;
+            this.hurtByTrap();
+
+            return;
+        }
+
+        this.trapRepeat -= 1;
+
+        if (this.trapRepeat <= 0) {
+            this.trapRepeat = TRAP_REPEAT;
+            this.hurtByTrap();
+        }
+    }
+
+    /** Урон от шипов: без общей паузы, её роль играет счётчик блока. */
+    hurtByTrap() {
+        this.lifetime -= TRAP_DAMAGE;
+        soundManager.play(SOUNDS.trap);
+
+        if (this.lifetime <= 0) {
+            this.lifetime = 0;
+            registry.playerDied();
         }
     }
 

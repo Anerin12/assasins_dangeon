@@ -9,7 +9,7 @@ import Exit from "../src/entity/exit.js";
 import Rocket from "../src/entity/rocket.js";
 import gameManager from "../src/managers/gameManager.js";
 import mapManager from "../src/managers/mapManager.js";
-import { TRAP_DAMAGE } from "../src/config/constants.js";
+import { TRAP_DAMAGE, TRAP_REPEAT } from "../src/config/constants.js";
 
 beforeEach(() => {
     gameManager.entities.length = 0;
@@ -162,16 +162,79 @@ test("Player.onTouchEntity: бонус применяется, противни�
     assert.equal(player.lifetime, 85);
 });
 
-test("Player.onTouchTrap: шипы отнимают здоровье с паузой", () => {
+test("Player: пауза после урона проходит со временем", () => {
+    const player = new Player();
+
+    player.hurt(10);
+    assert.equal(player.lifetime, 90);
+
+    player.hurt(10);
+    assert.equal(player.lifetime, 90, "в том же такте урон не проходит");
+
+    for (let tick = 0; tick < 7; tick += 1) {
+        player.update();
+    }
+
+    player.hurt(10);
+    assert.equal(player.lifetime, 80, "после паузы урон проходит снова");
+});
+
+test("Player.onTouchTrap: вход на шипы ранит сразу", () => {
     const player = new Player();
 
     player.onTouchTrap(133);
 
     assert.equal(player.lifetime, 100 - TRAP_DAMAGE);
+});
+
+test("Player.onTouchTrap: стоя на тех же шипах, урон повторяется не сразу", () => {
+    const player = new Player();
+
+    player.onTouchTrap(133);
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE, "повтор идёт по своему счётчику");
+});
+
+test("Player.onTouchTrap: шаг на другие шипы ранит сразу", () => {
+    const player = new Player();
 
     player.onTouchTrap(133);
 
-    assert.equal(player.lifetime, 100 - TRAP_DAMAGE, "второй урон в том же такте не проходит");
+    // Шаг вправо на блок: игрок оказался на других шипах.
+    player.pos_x += 16;
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE * 2);
+});
+
+test("Player.onTouchTrap: уход с шипов и возвращение ранят снова", () => {
+    const player = new Player();
+
+    player.onTouchTrap(133);
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE);
+
+    // Такт без шипов под ногами — физика не вызвала обработчик.
+    player.update();
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE * 2);
+});
+
+test("Player.onTouchTrap: стоя на шипах, урон повторяется через паузу", () => {
+    const player = new Player();
+
+    player.onTouchTrap(133);
+
+    for (let tick = 0; tick < TRAP_REPEAT; tick += 1) {
+        player.onTouchTrap(133);
+    }
+
+    assert.equal(
+        player.lifetime,
+        100 - TRAP_DAMAGE * 2,
+        "на одном блоке шипов урон повторяется раз в TRAP_REPEAT тактов"
+    );
 });
 
 test("Player.onTouchTrap: шипы могут убить игрока", () => {
