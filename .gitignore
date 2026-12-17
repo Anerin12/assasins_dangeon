@@ -1,8 +1,10 @@
 node_modules/
-docs/screenshots/
 *.log
 *.tiled-session
 .DS_Store
 
 # Учебное пособие: сторонний материал на 2,4 МБ, в репозитории не храним
 metodics/*.pdf
+
+# Сборка отчёта: .docx собирается скриптом _tools/build_report.py
+*.docx
