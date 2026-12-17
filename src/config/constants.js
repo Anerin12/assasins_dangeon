@@ -81,3 +81,39 @@ export const DIRECTIONS = {
 
 /** Шаг игрового цикла в миллисекундах (п. 6 УП: setInterval(updateWorld, 100)). */
 export const TICK_MS = 100;
+
+/** Размер блока карты по умолчанию; реальный берётся из JSON карты. */
+export const TILE_SIZE = 16;
+
+/**
+ * Звуковые эффекты: имя эффекта → файл.
+ * Ключом в менеджере звука служит путь, как в п. 7.2 УП.
+ */
+export const SOUNDS = {
+    fire: "/assets/sounds/fire.wav",
+    pickup: "/assets/sounds/pickup.wav",
+    hurt: "/assets/sounds/hurt.wav",
+    trap: "/assets/sounds/trap.wav",
+    door: "/assets/sounds/door.wav",
+    exit: "/assets/sounds/exit.wav",
+    enemyDown: "/assets/sounds/enemy-down.wav",
+    gameOver: "/assets/sounds/game-over.wav",
+    win: "/assets/sounds/win.wav"
+};
+
+/** Атлас спрайтов: одно изображение и его JSON-описание (п. 3.2 УП). */
+export const ATLAS = {
+    json: "/assets/images/characters/atlas.json",
+    image: "/assets/images/characters/atlas.png"
+};
+
+/** Обязательные имена кадров — по ним проверяется целостность атласа. */
+export const SPRITE_NAMES = [
+    "player_up_1", "player_up_2",
+    "player_down_1", "player_down_2",
+    "player_left_1", "player_left_2",
+    "player_right_1", "player_right_2",
+    "bonus_heal", "bonus_score", "bonus_key", "bonus_speed",
+    "exit_1", "exit_2",
+    "rocket_up", "rocket_down", "rocket_left", "rocket_right"
+];

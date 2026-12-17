@@ -1,5 +1,7 @@
 import { LAYERS, SOLID_LAYERS, TILE_EMPTY } from "../config/constants.js";
 import { parseTileset } from "./tilesetReader.js";
+import { buildGrid } from "../ai/pathfinding.js";
+import { registry } from "./registry.js";
 
 /**
  * Менеджер карты (глава 2 учебного пособия).
@@ -43,6 +45,8 @@ class MapManager {
 
         // Видимая область: координаты левого верхнего угла и размеры.
         this.view = { x: 0, y: 0, w: 0, h: 0 };
+
+        this.solidGrid = null;        // кэш сетки проходимости для поиска пути
     }
 
     /** Возвращает менеджер в исходное состояние перед загрузкой новой карты. */
@@ -57,6 +61,7 @@ class MapManager {
         this.imgLoadCount = 0;
         this.imgLoaded = false;
         this.jsonLoaded = false;
+        this.solidGrid = null;
     }
 
     /**
@@ -105,6 +110,7 @@ class MapManager {
         }
 
         this.jsonLoaded = true;
+        this.solidGrid = null;
 
         return this.mapData;
     }
@@ -242,9 +248,88 @@ class MapManager {
         return layer.data[index] ?? TILE_EMPTY;
     }
 
+    /**
+     * Препятствие ли в этой точке карты.
+     * Возвращает слой и номер блока, чтобы физика могла передать их объекту.
+     */
+    solidTileAt(x, y) {
+        for (const name of SOLID_LAYERS) {
+            const gid = this.getTilesetIdx(x, y, name);
+
+            if (gid !== TILE_EMPTY) {
+                return { layer: name, gid };
+            }
+        }
+
+        return null;
+    }
+
     /** Препятствие ли в этой точке карты (стены; двери проверяются отдельно). */
     isSolidTile(x, y) {
-        return SOLID_LAYERS.some(name => this.getTilesetIdx(x, y, name) !== TILE_EMPTY);
+        return this.solidTileAt(x, y) !== null;
+    }
+
+    /** Сетка проходимости для поиска пути; строится один раз на карту. */
+    getSolidGrid() {
+        if (this.solidGrid === null) {
+            this.solidGrid = buildGrid(this);
+        }
+
+        return this.solidGrid;
+    }
+
+    /**
+     * Создаёт объекты игры по слоям `objectgroup` (п. 2.3 УП).
+     *
+     * Тип объекта в Tiled совпадает с ключом фабрики `gameManager.factory`,
+     * а имя `player` помечает управляемый объект. Объекты расставлены
+     * точками, поэтому точка считается центром объекта — из неё вычисляется
+     * левый верхний угол, с которым работает вся остальная логика.
+     */
+    parseEntities() {
+        registry.entities.length = 0;
+        registry.initPlayer(null);
+
+        if (this.mapData === null) {
+            return [];
+        }
+
+        for (const layer of this.mapData.layers) {
+            if (layer.type !== "objectgroup" || layer.visible === false) {
+                continue;
+            }
+
+            for (const object of layer.objects) {
+                const type = object.class ?? object.type;
+                const entity = registry.createEntity(type);
+
+                if (entity === null) {
+                    console.warn(`Неизвестный тип объекта: ${type}`);
+                    continue;
+                }
+
+                entity.name = object.name ?? "";
+
+                if (object.width) {
+                    entity.size_x = object.width;
+                }
+
+                if (object.height) {
+                    entity.size_y = object.height;
+                }
+
+                entity.pos_x = object.x - entity.size_x / 2;
+                entity.pos_y = object.y - entity.size_y / 2;
+
+                registry.entities.push(entity);
+
+                if (entity.name === "player") {
+                    registry.initPlayer(entity);
+                }
+            }
+        }
+
+        return registry.entities;
     }
 
     /**

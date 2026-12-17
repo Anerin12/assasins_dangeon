@@ -5,14 +5,12 @@ import Entity from "../src/entity/entity.js";
 import spriteManager from "../src/managers/spriteManager.js";
 import { MockContext } from "./helpers/mockContext.js";
 
-test("Entity.draw вызывает SpriteManager с правильными координатами", () => {
-    const entity = new Entity(100, 200, {
-        spriteName: "player",
-        frameX: 1,
-        frameY: 2,
-        width: 32,
-        height: 32
-    });
+test("Entity.draw передаёт менеджеру спрайтов имя кадра и координаты", () => {
+    const entity = new Entity();
+
+    entity.pos_x = 100;
+    entity.pos_y = 200;
+    entity.spriteName = "player_left_1";
 
     const originalDrawSprite = spriteManager.drawSprite;
     let receivedArgs;
@@ -26,23 +24,14 @@ test("Entity.draw вызывает SpriteManager с правильными ко�
 
         entity.draw(ctx);
 
-        assert.deepEqual(receivedArgs, [
-            ctx,
-            "player",
-            1,
-            2,
-            84,
-            184,
-            32,
-            32
-        ]);
+        assert.deepEqual(receivedArgs, [ctx, "player_left_1", 100, 200]);
     } finally {
         spriteManager.drawSprite = originalDrawSprite;
     }
 });
 
-test("Entity.draw ничего не делает без spriteName", () => {
-    const entity = new Entity(100, 200);
+test("Entity.draw ничего не рисует без имени спрайта", () => {
+    const entity = new Entity();
 
     const originalDrawSprite = spriteManager.drawSprite;
     let called = false;

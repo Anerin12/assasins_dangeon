@@ -1,11 +1,18 @@
 import Entity from "./entity.js";
 
-class Exit extends Entity {
-  constructor(x, y, properties = {}) {
-    super(x, y, properties);
+/** Выход с уровня: два кадра мерцания, как и остальные объекты. */
+export default class Exit extends Entity {
+    constructor() {
+        super();
 
-    this.health = properties.health ?? 100;
-  }
+        this.kind = "exit";
+        this.size_x = 32;
+        this.size_y = 32;
+        this.spriteName = "exit_1";
+    }
+
+    update() {
+        this.frame = this.frame === 1 ? 2 : 1;
+        this.spriteName = `exit_${this.frame}`;
+    }
 }
-
-export default Exit;

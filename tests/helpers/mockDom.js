@@ -94,6 +94,24 @@ export function createMockElement(tagName = "div", options = {}) {
             return child;
         },
 
+        removeChild(child) {
+            const index = element.children.indexOf(child);
+
+            if (index >= 0) {
+                element.children.splice(index, 1);
+            }
+
+            return child;
+        },
+
+        replaceChildren(...nodes) {
+            element.children.length = 0;
+
+            for (const node of nodes) {
+                element.children.push(node);
+            }
+        },
+
         getContext(kind) {
             return kind === "2d" ? element.context : null;
         },

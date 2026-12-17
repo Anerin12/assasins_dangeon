@@ -1,31 +1,87 @@
 import mapManager from "./mapManager.js";
+import spriteManager from "./spriteManager.js";
+import eventsManager from "./eventsManager.js";
+import soundManager from "./soundManager.js";
+import recordManager from "./recordManager.js";
+import { registry } from "./registry.js";
+import hud from "../ui/hud.js";
+
 import Player from "../entity/player.js";
 import Enemy from "../entity/enemy.js";
 import Bonus from "../entity/bonus.js";
 import Exit from "../entity/exit.js";
+import Rocket from "../entity/rocket.js";
 
+import { ATLAS, ACTIONS, SOUNDS, TICK_MS } from "../config/constants.js";
+import { LEVELS } from "../config/levels.js";
+
+/**
+ * Менеджер игры (глава 6 учебного пособия).
+ *
+ * Поля повторяют книгу: `factory`, `entities`, `fireNum`, `player`,
+ * `laterKill`. Сверх пособия добавлено состояние партии (`score`, `lives`,
+ * `levelIndex`, `state`) — очков, жизней и уровней в книге нет, а задание
+ * их требует.
+ *
+ * Главный цикл, как в п. 6 УП, идёт через `setInterval(updateWorld, 100)`:
+ * шаг фиксирован, физика детерминирована. Отдельного `requestAnimationFrame`
+ * нет — именно так устроено пособие.
+ */
 class GameManager {
     constructor() {
+        // Фабрика объектов: ключ совпадает с типом объекта в Tiled.
+        this.factory = { Player, Enemy, Bonus, Exit, Rocket };
+
         this.entities = [];
+        this.fireNum = 0;
         this.player = null;
+        this.laterKill = [];
 
-        this.factory = {
-          Player: Player,
-          Enemy: Enemy,
-          Bonus: Bonus,
-          Exit: Exit
-        }
+        this.score = 0;
+        this.lives = 3;
+        this.levelIndex = 0;
+        this.state = "menu"; // menu | loading | playing | paused | dead | won
+        this.message = "";
+        this.messageTicks = 0;
 
-        this.isPlaying = false;
-        this.lastTime = 0;
-        this.animationId = null;
-
+        this.intervalId = null;
         this.canvas = null;
         this.ctx = null;
 
-        // Сохраняем контекст this для callback
+        this.levelStart = { x: 0, y: 0 };
+        this.pendingNextLevel = false;
+        this.pendingRestart = false;
+        this.onStateChange = null;
+
         this.loop = this.loop.bind(this);
+
+        this.#syncRegistry();
     }
+
+    /**
+     * Связывает объекты игры с менеджером через посредника.
+     *
+     * Прямой импорт `gameManager` из объектов дал бы цикл
+     * `entity → gameManager → player → entity`, в котором класс игрока
+     * наследуется от ещё не инициализированного `Entity`.
+     */
+    #syncRegistry() {
+        registry.entities = this.entities;
+        registry.player = () => this.player;
+        registry.kill = obj => this.kill(obj);
+        registry.addScore = amount => this.addScore(amount);
+        registry.createEntity = type => this.createEntity(type);
+        registry.initPlayer = obj => this.initPlayer(obj);
+        registry.nextFireNum = () => {
+            this.fireNum += 1;
+
+            return this.fireNum;
+        };
+        registry.playerDied = () => this.playerDied();
+        registry.completeLevel = () => this.tryCompleteLevel();
+    }
+
+    // --- инициализация и загрузка --------------------------------------
 
     init(canvas) {
         this.canvas = canvas;
@@ -34,109 +90,356 @@ class GameManager {
         if (!this.ctx) {
             throw new Error("Не удалось получить Canvas 2D context");
         }
+
+        return this;
     }
 
+    /** Порядок загрузки из п. 6 УП: карта, атлас, фабрика, объекты, события. */
+    async loadAll(levelIndex = 0) {
+        this.#setState("loading");
+
+        eventsManager.setup(this.canvas);
+        soundManager.init();
+        soundManager.configure({
+            listener: () => this.player,
+            view: mapManager.view
+        });
+
+        await soundManager.loadArray(Object.values(SOUNDS));
+        await spriteManager.loadAtlas(ATLAS.json, ATLAS.image);
+        await this.loadLevel(levelIndex);
+
+        return this;
+    }
+
+    /** Загружает уровень по номеру в списке `LEVELS`. */
+    async loadLevel(index) {
+        const level = LEVELS[index];
+
+        if (level === undefined) {
+            throw new Error(`Нет уровня с номером ${index + 1}`);
+        }
+
+        this.levelIndex = index;
+        this.entities.length = 0;
+        this.fireNum = 0;
+        this.laterKill = [];
+        this.player = null;
+
+        mapManager.view = {
+            x: 0,
+            y: 0,
+            w: this.canvas.width,
+            h: this.canvas.height
+        };
+
+        await mapManager.loadMap(level.map);
+        mapManager.parseEntities();
+
+        if (this.player !== null) {
+            this.levelStart = { x: this.player.pos_x, y: this.player.pos_y };
+            mapManager.centerAt(this.player.centerX, this.player.centerY);
+        }
+
+        this.#setState("playing");
+
+        return level;
+    }
+
+    initPlayer(obj) {
+        this.player = obj;
+    }
+
+    kill(obj) {
+        this.laterKill.push(obj);
+    }
+
+    /** Создаёт объект по имени типа из фабрики. */
+    createEntity(type) {
+        const Constructor = this.factory[type];
+
+        if (Constructor === undefined) {
+            return null;
+        }
+
+        return new Constructor();
+    }
+
+    // --- состояние партии ----------------------------------------------
+
+    addScore(amount) {
+        this.score += amount;
+
+        return this.score;
+    }
+
+    setMessage(text, ticks = 15) {
+        this.message = text;
+        this.messageTicks = ticks;
+    }
+
+    playerDied() {
+        if (this.state !== "playing") {
+            return;
+        }
+
+        this.lives -= 1;
+        soundManager.play(SOUNDS.hurt);
+
+        if (this.lives <= 0) {
+            this.#finish(false);
+
+            return;
+        }
+
+        this.setMessage("Вы ранены", 10);
+        this.#respawn();
+    }
+
+    /**
+     * Попытка выйти с уровня. Дверь выхода требует ключ — так выполняется
+     * требование о «препятствиях» и взаимодействии с бонусами.
+     */
+    tryCompleteLevel() {
+        if (this.state !== "playing") {
+            return false;
+        }
+
+        if ((this.player?.keys ?? 0) < 1) {
+            this.setMessage("Нужен ключ, чтобы открыть выход", 12);
+
+            return false;
+        }
+
+        this.setMessage("Уровень пройден", 10);
+        this.pendingNextLevel = true;
+
+        return true;
+    }
+
+    restart() {
+        this.score = 0;
+        this.lives = 3;
+        this.levelIndex = 0;
+        this.pendingRestart = true;
+    }
+
+    // --- цикл -----------------------------------------------------------
+
     play() {
-        if (this.isPlaying) return;
+        if (this.intervalId !== null) {
+            return;
+        }
 
-        this.isPlaying = true;
-        this.lastTime = performance.now();
+        this.intervalId = setInterval(this.loop, TICK_MS);
+    }
 
-        this.animationId = requestAnimationFrame(this.loop);
+    stop() {
+        if (this.intervalId !== null) {
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+        }
     }
 
     pause() {
-        this.isPlaying = false;
-
-        if (this.animationId !== null) {
-            cancelAnimationFrame(this.animationId);
-            this.animationId = null;
+        if (this.state === "playing") {
+            this.#setState("paused");
         }
     }
 
-    loop(timestamp) {
-        if (!this.isPlaying) return;
+    resume() {
+        if (this.state === "paused") {
+            this.#setState("playing");
+        }
+    }
 
-        // Время между кадрами в секундах
-        let deltaTime = (timestamp - this.lastTime) / 1000;
+    togglePause() {
+        if (this.state === "playing") {
+            this.pause();
+        } else if (this.state === "paused") {
+            this.resume();
+        }
 
-        // Ограничиваем скачок времени после задержки вкладки
-        deltaTime = Math.min(deltaTime, 0.05);
+        return this.state;
+    }
 
-        this.lastTime = timestamp;
+    loop() {
+        if (this.state !== "playing") {
+            return;
+        }
 
-        this.update(deltaTime);
+        this.update();
         this.draw();
 
-        if (this.isPlaying) {
-            this.animationId = requestAnimationFrame(this.loop);
+        if (this.pendingNextLevel) {
+            this.pendingNextLevel = false;
+            this.#advanceLevel();
+        }
+
+        if (this.pendingRestart) {
+            this.pendingRestart = false;
+            this.#restartGame();
         }
     }
 
-    update(deltaTime) {
-        // Обновление игровых объектов
-        for (const entity of this.entities) {
-            entity.update?.(deltaTime);
+    /**
+     * Один такт: ввод, обновление объектов, отложенное удаление, камера.
+     * Ввод читается из `eventsManager.action` — как в п. 6 УП.
+     */
+    update() {
+        if (this.player === null) {
+            return;
         }
 
-        // Здесь позднее добавим:
-        // - обработку физики;
-        // - перемещение игрока;
-        // - поиск пути BFS для врагов;
-        // - обработку атак и столкновений.
+        this.player.move_x = 0;
+        this.player.move_y = 0;
+
+        if (eventsManager.action[ACTIONS.UP]) {
+            this.player.move_y = -1;
+        }
+
+        if (eventsManager.action[ACTIONS.DOWN]) {
+            this.player.move_y = 1;
+        }
+
+        if (eventsManager.action[ACTIONS.LEFT]) {
+            this.player.move_x = -1;
+        }
+
+        if (eventsManager.action[ACTIONS.RIGHT]) {
+            this.player.move_x = 1;
+        }
+
+        if (eventsManager.action[ACTIONS.FIRE]) {
+            this.player.fire();
+        }
+
+        for (const entity of this.entities) {
+            try {
+                entity.update();
+            } catch (error) {
+                // Один сломанный объект не должен останавливать игру (п. 6 УП).
+                console.warn(`Ошибка обновления ${entity.name}:`, error);
+            }
+        }
+
+        this.#processKills();
+
+        mapManager.centerAt(this.player.centerX, this.player.centerY);
+
+        if (this.messageTicks > 0) {
+            this.messageTicks -= 1;
+
+            if (this.messageTicks === 0) {
+                this.message = "";
+            }
+        }
     }
 
     draw() {
-        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        const { ctx, canvas } = this;
 
-        mapManager.draw(this.ctx);
+        if (ctx === null) {
+            return;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        mapManager.draw(ctx);
 
         for (const entity of this.entities) {
-            entity.draw(this.ctx);
+            entity.draw(ctx);
+        }
+
+        hud.draw(ctx, this.hudState());
+    }
+
+    hudState() {
+        return {
+            player: this.player,
+            score: this.score,
+            lives: this.lives,
+            levelIndex: this.levelIndex,
+            levelTitle: LEVELS[this.levelIndex]?.title ?? "",
+            levels: LEVELS.length,
+            keys: this.player?.keys ?? 0,
+            message: this.message
+        };
+    }
+
+    // --- внутреннее -----------------------------------------------------
+
+    #processKills() {
+        if (this.laterKill.length === 0) {
+            return;
+        }
+
+        for (const dead of this.laterKill) {
+            const index = this.entities.indexOf(dead);
+
+            if (index !== -1) {
+                this.entities.splice(index, 1);
+            }
+        }
+
+        this.laterKill.length = 0;
+    }
+
+    #respawn() {
+        if (this.player === null) {
+            return;
+        }
+
+        this.player.lifetime = this.player.maxLifetime;
+        this.player.keys = 0;
+        this.player.pos_x = this.levelStart.x;
+        this.player.pos_y = this.levelStart.y;
+        this.player.move_x = 0;
+        this.player.move_y = 0;
+        this.player.damageCooldown = 10;
+    }
+
+    async #advanceLevel() {
+        if (this.levelIndex + 1 >= LEVELS.length) {
+            this.#finish(true);
+
+            return;
+        }
+
+        this.#setState("loading");
+
+        try {
+            await this.loadLevel(this.levelIndex + 1);
+            soundManager.play(SOUNDS.exit);
+        } catch (error) {
+            console.error("Не удалось загрузить уровень:", error);
+            this.#finish(false);
         }
     }
 
-  createEntitiesFromMap(mapData) {
-    this.entities = [];
-    this.player = null;
+    async #restartGame() {
+        this.#setState("loading");
+        this.score = 0;
+        this.lives = 3;
 
-    for (const layer of mapData.layers) {
-      if (layer.type !== "objectgroup" || !layer.visible) {
-        continue;
-      }
-
-      for (const object of layer.objects) {
-        const type = object.class || object.type;
-        const Constructor = this.factory[type];
-
-        if (!Constructor) {
-          console.warn("Неизвестный тип объекта: ", type);
-          continue;
+        try {
+            await this.loadLevel(0);
+        } catch (error) {
+            console.error("Не удалось перезапустить игру:", error);
+            this.#finish(false);
         }
-
-        const properties = {};
-
-        for (const property of object.properties ?? []) {
-          properties[property.name] = property.value;
-        }
-
-        const entity = new Constructor(object.x, object.y, { ...properties, name: object.name, objectId: object.id, rotation: object.rotation });
-        this.entities.push(entity);
-
-        if (type === "Player") {
-          if (this.player) {
-            throw new Error("На карте обноружено несколько игроков");
-          }
-          this.player = entity;
-        }
-
-      }
     }
 
-    if (!this.player) {
-            throw new Error("На карте не найден Player");
+    #finish(won) {
+        this.#setState(won ? "won" : "dead");
+        this.stop();
+        soundManager.play(won ? SOUNDS.win : SOUNDS.gameOver);
     }
-  }
+
+    #setState(state) {
+        this.state = state;
+        this.onStateChange?.(state, this.hudState());
+    }
 }
 
 const gameManager = new GameManager();
