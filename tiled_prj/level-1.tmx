@@ -319,7 +319,7 @@
 </data>
  </layer>
  <objectgroup id="9" name="player">
-  <object id="5" name="player_spawn" type="Player" x="630.75" y="716">
+  <object id="5" name="player" type="Player" x="630.75" y="716">
    <point/>
   </object>
  </objectgroup>
