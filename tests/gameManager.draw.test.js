@@ -1,9 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import gameManager from "../src/managers/gameManager.js";
 import mapManager from "../src/managers/mapManager.js";
 import { MockContext } from "./helpers/mockContext.js";
+import { installMockDom } from "./helpers/mockDom.js";
+import { installMockFetch } from "./helpers/mockFetch.js";
+import { installMockImage } from "./helpers/mockImage.js";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+const readJson = path => JSON.parse(readFileSync(`${ROOT}${path}`, "utf8"));
+const readText = path => readFileSync(`${ROOT}${path}`, "utf8");
 
 test("GameManager: создает entities из карты Tiled", () => {
     gameManager.entities = [];
@@ -107,4 +117,36 @@ test("GameManager: сначала очищает Canvas, затем рисует
         ctx.callsOf("fillText").map(args => args[0]),
         ["map", "entity"]
     );
+});
+
+test("GameManager: кадр реального уровня — холст очищен один раз, карта нарисована", async (t) => {
+    const dom = installMockDom();
+    const images = installMockImage();
+    const net = installMockFetch({
+        "/assets/maps/level-1.json": { json: readJson("public/assets/maps/level-1.json") },
+        "dungeon-01.tsx": { text: readText("public/assets/images/tiles/dungeon-01.tsx") },
+        "dungeon-02.tsx": { text: readText("public/assets/images/tiles/dungeon-02.tsx") },
+        "dungeon-03.tsx": { text: readText("public/assets/images/tiles/dungeon-03.tsx") }
+    });
+
+    t.after(() => {
+        images.restore();
+        net.restore();
+        dom.restore();
+        mapManager.reset();
+    });
+
+    await mapManager.loadMap("/assets/maps/level-1.json");
+
+    const ctx = new MockContext();
+
+    gameManager.ctx = ctx;
+    gameManager.canvas = { width: 1280, height: 768 };
+    gameManager.entities = [];
+    gameManager.player = null;
+
+    gameManager.draw();
+
+    assert.equal(ctx.countOf("clearRect"), 1, "холст очищается ровно один раз");
+    assert.ok(ctx.countOf("drawImage") > 0, "блоки карты должны быть нарисованы");
 });

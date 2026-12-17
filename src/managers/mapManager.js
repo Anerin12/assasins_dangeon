@@ -1,200 +1,333 @@
+import { LAYERS, SOLID_LAYERS, TILE_EMPTY } from "../config/constants.js";
+import { parseTileset } from "./tilesetReader.js";
+
+/**
+ * Менеджер карты (глава 2 учебного пособия).
+ *
+ * Поля повторяют описанные в п. 2.2: `mapData`, `xCount`, `yCount`, `tSize`,
+ * `mapSize`, `tilesets`, признаки загрузки и видимая область `view`.
+ *
+ * Отличие от пособия одно: вместо единственного слоя `tLayer` хранятся все
+ * тайловые слои в `tLayers` (это упражнение 1 к главе 2). Карта уровней
+ * содержит шесть слоёв — пол, две стены, дверь, ловушки и призы, — и
+ * проходимость нужно проверять по конкретному слою.
+ *
+ * Файлы `.tsx` читаются отдельно: Tiled 1.12 выносит описания наборов блоков
+ * из карты, тогда как в пособии они встроены в JSON.
+ */
+
+/** Загружает изображение и разрешается, когда оно готово к отрисовке. */
+function loadImage(src) {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error(`Не удалось загрузить изображение: ${src}`));
+
+        image.src = src;
+    });
+}
+
 class MapManager {
-  constructor() {
-    this.mapData = null;
-    this.tilesets = [];
-    this.tileSize = 16;
-    this.mapWidth = 0;
-    this.mapHeight = 0;
-  }
+    constructor() {
+        this.mapData = null;          // разобранный JSON карты
+        this.tLayers = new Map();     // тайловые слои по именам
+        this.xCount = 0;              // блоков по горизонтали
+        this.yCount = 0;              // блоков по вертикали
+        this.tSize = { x: 0, y: 0 };  // размер блока в пикселах
+        this.mapSize = { x: 0, y: 0 };// размер карты в пикселах
+        this.tilesets = [];           // описания наборов блоков
+        this.imgLoadCount = 0;        // сколько изображений загружено
+        this.imgLoaded = false;       // все изображения загружены
+        this.jsonLoaded = false;      // описание карты разобрано
 
-  async loadMap(path) {
-    const response = await fetch(path);
-
-    if (!response.ok) {
-      throw new Error(
-        `Не удалось загрузить карту: ${path}`
-      );
+        // Видимая область: координаты левого верхнего угла и размеры.
+        this.view = { x: 0, y: 0, w: 0, h: 0 };
     }
 
-    this.mapData = await response.json();
-    this.tileSize = this.mapData.tilewidth;
-    this.mapWidth = this.mapData.width;
-    this.mapHeight = this.mapData.height;
+    /** Возвращает менеджер в исходное состояние перед загрузкой новой карты. */
+    reset() {
+        this.mapData = null;
+        this.tLayers = new Map();
+        this.xCount = 0;
+        this.yCount = 0;
+        this.tSize = { x: 0, y: 0 };
+        this.mapSize = { x: 0, y: 0 };
+        this.tilesets = [];
+        this.imgLoadCount = 0;
+        this.imgLoaded = false;
+        this.jsonLoaded = false;
+    }
 
-    await this.loadTilesets(path);
-  }
+    /**
+     * Загружает карту и все её наборы блоков.
+     *
+     * В пособии (п. 2.2) загрузка идёт через `XMLHttpRequest` и вызывается
+     * синхронно с проверками готовности внутри `draw`. Здесь тот же порядок
+     * выражен через `async/await`: к моменту завершения промиса карта и
+     * изображения готовы, а флаги `jsonLoaded` и `imgLoaded` выставлены.
+     */
+    async loadMap(path) {
+        this.reset();
 
-  async loadTilesets(mapPath) {
-    for (const tilesetInfo of this.mapData.tilesets) {
-      const tilesetUrl = new URL(
-        tilesetInfo.source,
-        new URL(mapPath, window.location.href)
-      );
+        const response = await fetch(path);
 
-      const response = await fetch(tilesetUrl);
+        if (!response.ok) {
+            throw new Error(`Не удалось загрузить карту: ${path}`);
+        }
 
-      if (!response.ok) {
-        throw new Error(
-          `Не удалось загрузить Tileset: ${tilesetUrl}`
+        this.parseMap(await response.json());
+        await this.loadTilesets(path);
+
+        return this.mapData;
+    }
+
+    /**
+     * Разбирает описание карты: размеры, размер блока, слои.
+     * Принимает и строку JSON, и уже разобранный объект.
+     */
+    parseMap(json) {
+        this.mapData = typeof json === "string" ? JSON.parse(json) : json;
+
+        this.xCount = this.mapData.width;
+        this.yCount = this.mapData.height;
+        this.tSize.x = this.mapData.tilewidth;
+        this.tSize.y = this.mapData.tileheight;
+        this.mapSize.x = this.xCount * this.tSize.x;
+        this.mapSize.y = this.yCount * this.tSize.y;
+
+        this.tLayers = new Map();
+
+        for (const layer of this.mapData.layers) {
+            if (layer.type === "tilelayer") {
+                this.tLayers.set(layer.name, layer);
+            }
+        }
+
+        this.jsonLoaded = true;
+
+        return this.mapData;
+    }
+
+    /**
+     * Загружает наборы блоков, на которые ссылается карта.
+     *
+     * `mapPath` нужен, чтобы разрешить относительные пути внутри `.tsx`:
+     * карта ссылается на файл набора, а тот — на своё изображение.
+     */
+    async loadTilesets(mapPath) {
+        const mapUrl = new URL(mapPath, window.location.href);
+
+        for (const info of this.mapData.tilesets) {
+            if (!info.source) {
+                throw new Error(
+                    `Набор блоков ${info.firstgid} не ссылается на файл .tsx: ` +
+                    "в Tiled нужно экспортировать карту с внешними наборами"
+                );
+            }
+
+            const tilesetUrl = new URL(info.source, mapUrl);
+            const response = await fetch(tilesetUrl.href);
+
+            if (!response.ok) {
+                throw new Error(`Не удалось загрузить Tileset: ${tilesetUrl.href}`);
+            }
+
+            const description = parseTileset(await response.text());
+            const imageUrl = new URL(description.imageSource, tilesetUrl);
+            const image = await loadImage(imageUrl.href);
+
+            this.tilesets.push({
+                firstgid: info.firstgid,
+                name: description.name,
+                image,
+                tileWidth: description.tileWidth,
+                tileHeight: description.tileHeight,
+                columns: description.columns,
+                tileCount: description.tileCount
+            });
+
+            this.imgLoadCount += 1;
+        }
+
+        this.tilesets.sort((a, b) => a.firstgid - b.firstgid);
+        this.imgLoaded = true;
+    }
+
+    /**
+     * Набор блоков, которому принадлежит блок с номером `gid`.
+     *
+     * Поиск идёт с конца: наборы упорядочены по возрастанию `firstgid`,
+     * поэтому первый подходящий при обходе справа — искомый.
+     */
+    getTileset(gid) {
+        for (let index = this.tilesets.length - 1; index >= 0; index -= 1) {
+            if (this.tilesets[index].firstgid <= gid) {
+                return this.tilesets[index];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Блок для отрисовки: изображение и координаты внутри него.
+     *
+     * Возвращает `null` для пустого блока и для блока, которому не нашлось
+     * набора — вызывающий код просто пропускает такой блок.
+     */
+    getTile(gid) {
+        if (gid === TILE_EMPTY) {
+            return null;
+        }
+
+        const tileset = this.getTileset(gid);
+
+        if (tileset === null) {
+            return null;
+        }
+
+        const localId = gid - tileset.firstgid;
+
+        return {
+            img: tileset.image,
+            px: (localId % tileset.columns) * tileset.tileWidth,
+            py: Math.floor(localId / tileset.columns) * tileset.tileHeight
+        };
+    }
+
+    /** Тайловый слой по имени или `null`, если такого слоя на карте нет. */
+    getTileLayer(name) {
+        return this.tLayers.get(name) ?? null;
+    }
+
+    /** Точка внутри карты? Координаты заданы в пикселах. */
+    isInside(x, y) {
+        return x >= 0 && y >= 0 && x < this.mapSize.x && y < this.mapSize.y;
+    }
+
+    /**
+     * Попадает ли прямоугольник в видимую область (условие из п. 2.2 УП).
+     * Блок виден, пока его левый верхний угол не правее и не ниже границы.
+     */
+    isVisible(x, y, width, height) {
+        return !(
+            x + width < this.view.x ||
+            y + height < this.view.y ||
+            x > this.view.x + this.view.w ||
+            y > this.view.y + this.view.h
         );
-      }
-
-      const xmlText = await response.text();
-      const parcer = new DOMParser();
-      const xml = parcer.parseFromString(xmlText, "application/xml");
-
-      const tilesetElement = xml.querySelector("tileset");
-      const imageElement = xml.querySelector("image");
-
-      const imageUrl = new URL(
-        imageElement.getAttribute("source"),
-        tilesetUrl
-      );
-
-      const image = new Image();
-
-      await new Promise((resolve, reject) => {
-          image.onload = resolve;
-          image.onerror = reject;
-          image.src = imageUrl.href;
-      });
-
-
-      this.tilesets.push({
-        firstgid: tilesetInfo.firstgid,
-
-        tileWidth: Number(
-            tilesetElement.getAttribute("tilewidth")
-        ),
-
-        tileHeight: Number(
-            tilesetElement.getAttribute("tileheight")
-        ),
-
-        columns: Number(
-            tilesetElement.getAttribute("columns")
-        ),
-
-        tilecount: Number(
-            tilesetElement.getAttribute("tilecount")
-        ),
-
-        image: image
-      });
     }
 
-    this.tilesets.sort(
-           (a, b) => a.firstgid - b.firstgid
-    );
+    /**
+     * Номер блока в точке карты — по нему физика определяет, что перед
+     * объектом. По умолчанию читается слой пола, как единственный слой
+     * в п. 2.3 УП; остальные слои запрашиваются по имени.
+     */
+    getTilesetIdx(x, y, layerName = LAYERS.FLOOR) {
+        if (!this.isInside(x, y)) {
+            return TILE_EMPTY;
+        }
 
-  }
+        const layer = this.getTileLayer(layerName);
 
-  getTileset(gid) {
-      let result = null;
+        if (layer === null) {
+            return TILE_EMPTY;
+        }
 
-      for (const tileset of this.tilesets) {
-          if (gid >= tileset.firstgid) {
-              result = tileset;
-          } else {
-              break;
-          }
-      }
+        const index =
+            Math.floor(y / this.tSize.y) * this.xCount +
+            Math.floor(x / this.tSize.x);
 
-      return result;
-  }
+        return layer.data[index] ?? TILE_EMPTY;
+    }
 
+    /** Препятствие ли в этой точке карты (стены; двери проверяются отдельно). */
+    isSolidTile(x, y) {
+        return SOLID_LAYERS.some(name => this.getTilesetIdx(x, y, name) !== TILE_EMPTY);
+    }
 
-  drawTile(ctx, gid, x, y) {
-      if (gid === 0) {
-          return;
-      }
+    /**
+     * Ставит камеру так, чтобы точка `(x, y)` оказалась в её центре.
+     * У краёв карты камера прижимается, за пределы карты не выходит.
+     */
+    centerAt(x, y) {
+        this.view.x = this.#cameraPosition(x, this.mapSize.x, this.view.w);
+        this.view.y = this.#cameraPosition(y, this.mapSize.y, this.view.h);
+    }
 
-      const tileset = this.getTileset(gid);
+    #cameraPosition(value, mapLength, viewLength) {
+        if (value < viewLength / 2) {
+            return 0;
+        }
 
-      if (!tileset) {
-          console.warn("Не найден Tileset для GID:", gid);
-          return;
-      }
+        if (value > mapLength - viewLength / 2) {
+            // Карта может быть меньше окна — тогда камера остаётся в нуле,
+            // иначе координаты ушли бы в минус.
+            return Math.max(0, mapLength - viewLength);
+        }
 
-      const localId = gid - tileset.firstgid;
+        return value - viewLength / 2;
+    }
 
-      const column = localId % tileset.columns;
+    /**
+     * Рисует все тайловые слои карты.
+     *
+     * Холст здесь не очищается: по п. 6 УП это делает `gameManager.draw`,
+     * иначе карта затирала бы уже нарисованное.
+     */
+    draw(ctx) {
+        if (this.mapData === null) {
+            return;
+        }
 
-      const row = Math.floor(
-          localId / tileset.columns
-      );
+        for (const layer of this.mapData.layers) {
+            if (layer.type !== "tilelayer" || layer.visible === false) {
+                continue;
+            }
 
-      const sourceX = column * tileset.tileWidth;
-      const sourceY = row * tileset.tileHeight;
+            this.drawLayer(ctx, layer);
+        }
+    }
 
-      ctx.drawImage(
-          tileset.image,
+    drawLayer(ctx, layer) {
+        ctx.globalAlpha = layer.opacity ?? 1;
 
-          sourceX,
-          sourceY,
+        for (let index = 0; index < layer.data.length; index += 1) {
+            const gid = layer.data[index];
 
-          tileset.tileWidth,
-          tileset.tileHeight,
+            if (gid === TILE_EMPTY) {
+                continue;
+            }
 
-          x,
-          y,
+            const x = (index % this.xCount) * this.tSize.x;
+            const y = Math.floor(index / this.xCount) * this.tSize.y;
 
-          this.tileSize,
-          this.tileSize
-      );
-  }
+            if (!this.isVisible(x, y, this.tSize.x, this.tSize.y)) {
+                continue;
+            }
 
-  drawLayer(ctx, layer) {
+            const tile = this.getTile(gid);
 
-      if (!layer.visible) {
-          return;
-      }
+            if (tile === null) {
+                continue;
+            }
 
-      if (layer.type !== "tilelayer") {
-          return;
-      }
+            ctx.drawImage(
+                tile.img,
+                tile.px,
+                tile.py,
+                this.tSize.x,
+                this.tSize.y,
+                x - this.view.x,
+                y - this.view.y,
+                this.tSize.x,
+                this.tSize.y
+            );
+        }
 
-      const width = layer.width;
-
-      ctx.globalAlpha = layer.opacity ?? 1;
-
-      for (let i = 0; i < layer.data.length; i++) {
-          const gid = layer.data[i];
-
-          if (gid === 0) {
-              continue;
-          }
-
-          const tileX = i % width;
-          const tileY = Math.floor(i / width);
-
-          const x = tileX * this.tileSize;
-          const y = tileY * this.tileSize;
-
-          this.drawTile(ctx, gid, x, y);
-      }
-
-      ctx.globalAlpha = 1;
-  }
-
-
-  draw(ctx) {
-      if (!this.mapData) {
-          return;
-      }
-
-      ctx.clearRect(
-          0,
-          0,
-          this.mapWidth * this.tileSize,
-          this.mapHeight * this.tileSize
-      );
-
-      for (const layer of this.mapData.layers) {
-          this.drawLayer(ctx, layer);
-      }
-  }
-
+        ctx.globalAlpha = 1;
+    }
 }
 
 const mapManager = new MapManager();

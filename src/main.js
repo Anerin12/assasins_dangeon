@@ -1,6 +1,6 @@
-
 import gameManager from "./managers/gameManager.js";
 import mapManager from "./managers/mapManager.js";
+import { LEVELS } from "./config/levels.js";
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -13,14 +13,14 @@ startButton.addEventListener("click", async () => {
     try {
         startButton.disabled = true;
 
-        await mapManager.loadMap(
-            "/assets/maps/level-1.json"
-        );
+        // Видимая область карты равна размеру холста (п. 2.2 УП).
+        mapManager.view = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+
+        await mapManager.loadMap(LEVELS[0].map);
 
         overlay.style.display = "none";
 
-        mapManager.draw(ctx);
-
+        // Карту рисует gameManager вместе с объектами, отдельный вызов не нужен.
         gameManager.play();
     } catch (error) {
         console.error("Ошибка запуска игры:", error);
