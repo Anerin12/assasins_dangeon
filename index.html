@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Assasin Dangeon - исследуй подземелья и сражайся с врагами">
-    <title>Assasin Dungeon</title>
+    <meta name="description" content="Assassin's Dungeon — исследуй подземелье и сражайся с врагами">
+    <title>Assassin's Dungeon</title>
 
     <link rel="stylesheet" href="./styles/main.css">
 </head>
@@ -12,50 +12,58 @@
     <div class="game-container">
 
         <header class="game-header">
-            <h1>Assasin Dungeon</h1>
-            <div class="level-info">
-                Уровень: <span id="level">1</span>
+            <h1>Assassin's Dungeon</h1>
+            <div class="game-actions">
+                <button id="pause-button" type="button">Пауза</button>
+                <button id="mute-button" type="button">Звук: вкл</button>
             </div>
         </header>
 
         <main class="game-main">
-            <section class="game-stats">
-                <div class="stat">
-                    <span>Здоровье</span>
-                    <div class="health-bar">
-                        <div id="health-fill" class="health-fill"></div>
-                    </div>
-                    <span id="health">100 / 100</span>
-                </div>
-
-                <div class="stat">
-                    <span>Очки</span>
-                    <span id="score">0</span>
-                </div>
-            </section>
-
             <section class="game-screen">
                 <canvas id="game-canvas" width="1280" height="768">
                     Ваш браузер не поддерживает Canvas.
                 </canvas>
 
-                <div id="game-overlay" class="game-overlay">
-                    <h2>Assasin Dungeon</h2>
-                    <p>Исследуй подземелье и победи врагов!</p>
-                    <button id="start-button">Начать игру</button>
+                <div id="game-overlay" class="overlay">
+                    <h2 id="overlay-title">Assassin's Dungeon</h2>
+                    <p id="overlay-text">Исследуй подземелье, собери ключ и выйди к порталу.</p>
+                    <p id="overlay-stats" class="overlay-stats"></p>
+
+                    <form id="record-form" class="record-form">
+                        <label for="record-name">Имя для таблицы рекордов</label>
+                        <input id="record-name" name="name" maxlength="20" autocomplete="off">
+                        <button type="submit">Сохранить результат</button>
+                    </form>
+
+                    <button id="start-button" type="button">Начать игру</button>
+
+                    <table id="records" class="records">
+                        <caption>Таблица рекордов</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">#</th>
+                                <th scope="col">Имя</th>
+                                <th scope="col">Очки</th>
+                                <th scope="col">Уровень</th>
+                            </tr>
+                        </thead>
+                        <tbody id="records-body"></tbody>
+                    </table>
                 </div>
             </section>
 
             <section class="game-controls">
                 <p><strong>Управление:</strong></p>
-                <span>WASD / Стрелки - движение</span>
-                <span>Пробел - атака</span>
-                <span>Esc - пауза</span>
+                <span>WASD или стрелки — движение</span>
+                <span>Пробел или левая кнопка мыши — атака</span>
+                <span>Esc — пауза</span>
+                <span>Ключ открывает выход с уровня</span>
             </section>
         </main>
 
         <footer class="game-footer">
-            <p>Assasin Dungeon | JavaScript ES6</p>
+            <p>Assassin's Dungeon | JavaScript ES6 | курсовая работа по УП С. А. Беляева</p>
         </footer>
 
     </div>
