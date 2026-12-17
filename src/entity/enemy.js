@@ -4,9 +4,7 @@ import mapManager from "../managers/mapManager.js";
 import soundManager from "../managers/soundManager.js";
 import { findPath } from "../ai/pathfinding.js";
 import { registry } from "../managers/registry.js";
-import { SOUNDS } from "../config/constants.js";
-
-const STYLES = ["skeleton", "goblin", "ghost"];
+import { ENEMY_STYLES, SOUNDS } from "../config/constants.js";
 
 /**
  * Противник с поиском пути.
@@ -20,8 +18,8 @@ export default class Enemy extends Entity {
         super();
 
         this.kind = "enemy";
-        this.size_x = 32;
-        this.size_y = 32;
+        this.size_x = 16;
+        this.size_y = 16;
         this.speed = 2;
 
         this.lifetime = 60;
@@ -46,7 +44,7 @@ export default class Enemy extends Entity {
         const number = Number(this.name.replace(/\D/g, ""));
         const index = Number.isFinite(number) && number > 0 ? number - 1 : 0;
 
-        return STYLES[index % STYLES.length];
+        return ENEMY_STYLES[index % ENEMY_STYLES.length];
     }
 
     update() {
@@ -67,7 +65,7 @@ export default class Enemy extends Entity {
 
         if (moving) {
             this.facing = directionName(this.move_x, this.move_y);
-            this.frame = this.frame === 1 ? 2 : 1;
+            this.nextFrame();
         } else {
             this.frame = 1;
         }

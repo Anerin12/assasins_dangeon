@@ -50,6 +50,22 @@ test("Entity: центр и блок карты считаются от лево
     assert.equal(entity.tileY, 4);
 });
 
+test("Entity.nextFrame: кадры идут по кругу и возвращаются к первому", () => {
+    const entity = new Entity();
+
+    assert.equal(entity.frameCount, 4);
+    assert.equal(entity.frame, 1);
+
+    const frames = [];
+
+    for (let step = 0; step < entity.frameCount; step += 1) {
+        entity.nextFrame();
+        frames.push(entity.frame);
+    }
+
+    assert.deepEqual(frames, [2, 3, 4, 1]);
+});
+
 test("Entity.kill ставит объект в очередь на удаление", () => {
     const entity = new Entity();
 
@@ -72,7 +88,8 @@ test("Player: размеры, скорость и стартовый спрай�
     const player = new Player();
 
     assert.equal(player.kind, "player");
-    assert.equal(player.size_x, 32);
+    assert.equal(player.size_x, 16);
+    assert.equal(player.size_y, 16);
     assert.equal(player.speed, 4);
     assert.equal(player.maxLifetime, 100);
     assert.equal(player.keys, 0);
@@ -87,6 +104,26 @@ test("Player.update: направление и кадр зависят от дв
 
     assert.equal(player.facing, "left");
     assert.equal(player.spriteName, "player_left_2");
+});
+
+test("Player.update: цикл ходьбы проходит все четыре кадра", () => {
+    const player = new Player();
+
+    player.move_x = 1;
+
+    const frames = [];
+
+    for (let step = 0; step < 4; step += 1) {
+        player.update();
+        frames.push(player.spriteName);
+    }
+
+    assert.deepEqual(frames, [
+        "player_right_2",
+        "player_right_3",
+        "player_right_4",
+        "player_right_1"
+    ]);
 });
 
 test("Player.update: стоя на месте кадр сбрасывается на первый", () => {
@@ -282,7 +319,7 @@ test("Enemy.update: имя спрайта складывается из вида
     enemy.name = "enemy_1";
     enemy.update();
 
-    assert.match(enemy.spriteName, /^enemy_skeleton_(up|down|left|right)_[12]$/);
+    assert.match(enemy.spriteName, /^enemy_skeleton_(up|down|left|right)_[1-4]$/);
 });
 
 test("Enemy.hurt: смерть начисляет очки и убирает объект", () => {

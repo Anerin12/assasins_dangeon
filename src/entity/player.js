@@ -9,8 +9,11 @@ export default class Player extends Entity {
         super();
 
         this.kind = "player";
-        this.size_x = 32;
-        this.size_y = 32;
+
+        // Объект равен одному блоку карты: кадр персонажа — 16×28, и его низ
+        // совпадает с низом объекта (см. `Entity.draw`).
+        this.size_x = 16;
+        this.size_y = 16;
         this.speed = 4;
 
         this.lifetime = 100;
@@ -33,9 +36,9 @@ export default class Player extends Entity {
             this.facing = directionName(this.move_x, this.move_y);
         }
 
-        // Два кадра шага: пока объект двигается, они чередуются.
+        // Пока объект двигается, кадры цикла ходьбы идут по кругу.
         if (moving) {
-            this.frame = this.frame === 1 ? 2 : 1;
+            this.nextFrame();
         } else {
             this.frame = 1;
         }

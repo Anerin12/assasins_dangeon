@@ -12,7 +12,7 @@ import Bonus from "../entity/bonus.js";
 import Exit from "../entity/exit.js";
 import Rocket from "../entity/rocket.js";
 
-import { ATLAS, ACTIONS, SOUNDS, TICK_MS } from "../config/constants.js";
+import { ATLAS, ACTIONS, SOUNDS, TICK_MS, WORLD_SCALE } from "../config/constants.js";
 import { LEVELS } from "../config/levels.js";
 
 /**
@@ -126,11 +126,13 @@ class GameManager {
         this.laterKill = [];
         this.player = null;
 
+        // Камера видит столько логических пикселов, сколько помещается на
+        // холсте при текущем масштабе отрисовки (см. `WORLD_SCALE`).
         mapManager.view = {
             x: 0,
             y: 0,
-            w: this.canvas.width,
-            h: this.canvas.height
+            w: Math.floor(this.canvas.width / WORLD_SCALE),
+            h: Math.floor((this.canvas.height - hud.height) / WORLD_SCALE)
         };
 
         await mapManager.loadMap(level.map);
@@ -345,11 +347,29 @@ class GameManager {
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+        // Мир рисуется в масштабе и начинается под полосой индикаторов:
+        // координаты объектов остаются в блоках по 16 пикселов, а холст
+        // растягивает их до размера экрана. Сглаживание выключено, иначе
+        // пиксельная графика «мылится».
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.setTransform(WORLD_SCALE, 0, 0, WORLD_SCALE, 0, hud.height);
+        ctx.beginPath();
+        ctx.rect(
+            0,
+            0,
+            canvas.width / WORLD_SCALE,
+            (canvas.height - hud.height) / WORLD_SCALE
+        );
+        ctx.clip();
+
         mapManager.draw(ctx);
 
         for (const entity of this.entities) {
             entity.draw(ctx);
         }
+
+        ctx.restore();
 
         hud.draw(ctx, this.hudState());
     }

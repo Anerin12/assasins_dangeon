@@ -47,6 +47,8 @@ export class MockContext {
     stroke(...args) { this.#log("stroke", args); }
     moveTo(...args) { this.#log("moveTo", args); }
     lineTo(...args) { this.#log("lineTo", args); }
+    rect(...args) { this.#log("rect", args); }
+    clip(...args) { this.#log("clip", args); }
     fillText(...args) { this.#log("fillText", args); }
     strokeText(...args) { this.#log("strokeText", args); }
     save(...args) { this.#log("save", args); }

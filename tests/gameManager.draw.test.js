@@ -60,9 +60,9 @@ test("mapManager.parseEntities: создаёт объекты из слоя obje
 test("mapManager.parseEntities: точка Tiled становится центром объекта", () => {
     loadFixture();
 
-    // В фикстуре игрок стоит в точке (16, 16); объект 32×32.
-    assert.equal(gameManager.player.pos_x, 0);
-    assert.equal(gameManager.player.pos_y, 0);
+    // В фикстуре игрок стоит в точке (16, 16); объект 16×16.
+    assert.equal(gameManager.player.pos_x, 8);
+    assert.equal(gameManager.player.pos_y, 8);
     assert.equal(gameManager.player.centerX, 16);
     assert.equal(gameManager.player.centerY, 16);
 });

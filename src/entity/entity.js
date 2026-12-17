@@ -1,6 +1,7 @@
 import spriteManager from "../managers/spriteManager.js";
 import physicManager from "../managers/physicManager.js";
 import { registry } from "../managers/registry.js";
+import { WALK_FRAMES } from "../config/constants.js";
 
 /** Направление движения по вектору `move_x`/`move_y` (п. 3.1 УП). */
 export function directionName(moveX, moveY) {
@@ -50,7 +51,8 @@ export default class Entity {
 
         this.lifetime = 100;
         this.spriteName = "";
-        this.frame = 1;
+        this.frame = 1;          // номер кадра, начиная с единицы
+        this.frameCount = WALK_FRAMES;
         this.facing = "down";
     }
 
@@ -77,13 +79,39 @@ export default class Entity {
         physicManager.update(this);
     }
 
-    /** По умолчанию рисуется спрайт, имя которого задал объект. */
+    /** Следующий кадр анимации — по кругу, от 1 до `frameCount`. */
+    nextFrame() {
+        this.frame = this.frame >= this.frameCount ? 1 : this.frame + 1;
+    }
+
+    /**
+     * По умолчанию рисуется спрайт, имя которого задал объект.
+     *
+     * Кадр кладётся по центру объекта и прижимается к его низу — «к ногам»,
+     * как это принято в играх с видом сверху. Персонажи набора выше своего
+     * объекта (16×28 при объекте 16×16), поэтому голова выступает вверх, а
+     * низ кадра совпадает с низом объекта.
+     */
     draw(ctx) {
         if (this.spriteName === "") {
             return;
         }
 
-        spriteManager.drawSprite(ctx, this.spriteName, this.pos_x, this.pos_y);
+        const sprite = spriteManager.getSprite(this.spriteName);
+
+        // Атлас ещё не загружен — рисуем как умеем, координаты объекта.
+        if (sprite === null) {
+            spriteManager.drawSprite(ctx, this.spriteName, this.pos_x, this.pos_y);
+
+            return;
+        }
+
+        spriteManager.drawSprite(
+            ctx,
+            this.spriteName,
+            this.pos_x + (this.size_x - sprite.w) / 2,
+            this.pos_y + this.size_y - sprite.h
+        );
     }
 
     /** Столкновение с другим объектом — разбирает наследник. */

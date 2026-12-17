@@ -21,8 +21,8 @@ export default class Bonus extends Entity {
         super();
 
         this.kind = "bonus";
-        this.size_x = 24;
-        this.size_y = 24;
+        this.size_x = 16;
+        this.size_y = 16;
         this.spriteName = "bonus_heal";
     }
 

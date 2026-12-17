@@ -2,9 +2,14 @@
 # -*- coding: utf-8 -*-
 """Сборка атласа спрайтов для игры «Assassin's Dungeon».
 
-Рисует спрайты программно и складывает их в один атлас — так же, как это
-описано в п. 3.2 учебного пособия: одно изображение плюс JSON-описание
-формата JSON-TPHASH (его создаёт, например, Leshy SpriteSheet Tool).
+Кадры берутся из свободного набора «0x72 DungeonTileset II» (лицензия CC0,
+автор — 0x72, https://0x72.itch.io/dungeontileset-ii). Тот же набор уже
+используется в игре как тайлсет карты, поэтому спрайты объектов и стены
+нарисованы в одном стиле и с одним размером пиксела.
+
+Собранные кадры складываются в один атлас — так, как это описано в п. 3.2
+учебного пособия: одно изображение плюс JSON-описание формата JSON-TPHASH
+(его создаёт, например, Leshy SpriteSheet Tool).
 
 Именование кадров повторяет соглашение пособия: имя спрайта зависит от
 направления движения и номера кадра, например `player_left_1`.
@@ -18,204 +23,187 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "_tools/art/0x72/frames"
 OUT_DIR = ROOT / "public/assets/images/characters"
 
-SIZE = 32          # размер кадра
-COLUMNS = 8        # кадров в строке атласа
+ATLAS_WIDTH = 512   # ширина атласа; строки укладываются по ней
 DIRECTIONS = ("up", "down", "left", "right")
+STEPS = 4           # кадров в цикле ходьбы
 
-# Палитры: тело/плащ, отделка, кожа, тень.
-PLAYER = ((48, 56, 92), (176, 48, 48), (214, 178, 140), (24, 28, 46))
-SKELETON = ((226, 222, 208), (150, 146, 134), (240, 238, 228), (120, 116, 104))
-GOBLIN = ((92, 142, 72), (58, 96, 48), (150, 196, 120), (44, 72, 36))
-GHOST = ((150, 190, 214), (96, 138, 170), (206, 228, 240), (110, 150, 180))
+# Кадры персонажей и предметов остаются одного размера с блоком карты
+# (16×16): так они попадают на ту же пиксельную сетку, что и тайлы уровня.
+# Единственное исключение — снаряд: нож поворачивается по направлению полёта
+# и вписывается в квадрат, чтобы у всех четырёх кадров был общий размер.
+ROCKET_BOX = (16, 16)
 
+# Внешний вид противников по видам из `src/entity/enemy.js`.
+ENEMY_STYLES = {
+    "skeleton": "skelet_run_anim_f",
+    "goblin": "goblin_run_anim_f",
+    "ghost": "wogol_run_anim_f",
+}
 
-def blank():
-    return Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-
-
-def draw_humanoid(palette, direction, step):
-    """Фигурка в плаще: четыре направления и два кадра шага."""
-    body, trim, skin, shade = palette
-    image = blank()
-    draw = ImageDraw.Draw(image)
-
-    # Ноги: на втором кадре шаг смещён.
-    if step == 0:
-        draw.rectangle([11, 24, 14, 30], fill=shade)
-        draw.rectangle([17, 24, 20, 30], fill=shade)
-    else:
-        draw.rectangle([12, 25, 15, 30], fill=shade)
-        draw.rectangle([16, 23, 19, 29], fill=shade)
-
-    # Плащ и капюшон.
-    draw.polygon([(16, 9), (25, 27), (7, 27)], fill=body)
-    draw.polygon([(16, 12), (22, 26), (10, 26)], fill=trim)
-    draw.ellipse([9, 3, 22, 16], fill=body)
-    draw.ellipse([9, 2, 22, 7], fill=shade)
-
-    # Лицо: при движении вверх его не видно.
-    if direction == "up":
-        draw.ellipse([12, 7, 19, 15], fill=shade)
-    else:
-        draw.ellipse([11, 7, 20, 16], fill=skin)
-
-        if direction == "down":
-            draw.rectangle([13, 10, 14, 12], fill=shade)
-            draw.rectangle([17, 10, 18, 12], fill=shade)
-        elif direction == "left":
-            draw.rectangle([12, 10, 13, 12], fill=shade)
-        else:
-            draw.rectangle([18, 10, 19, 12], fill=shade)
-
-    return image
+# Палитра набора — по ней нарисован единственный кадр, которого в наборе нет.
+OUTLINE = (0x22, 0x22, 0x22, 255)
+GOLD = (0xFA, 0xCB, 0x3E, 255)
+GOLD_DARK = (0xC9, 0x9A, 0x25, 255)
+GOLD_LIGHT = (0xFD, 0xF7, 0xED, 255)
 
 
-def draw_ghost(palette, direction, step):
-    """Призрак: та же схема, но без ног и с рваным низом."""
-    body, trim, skin, shade = palette
-    image = blank()
-    draw = ImageDraw.Draw(image)
+def load(name):
+    """Кадр набора по имени файла."""
+    path = SOURCE / f"{name}.png"
 
-    draw.ellipse([6, 4, 25, 24], fill=body)
-    draw.polygon([(6, 18), (25, 18), (25, 27), (21, 24), (17, 28), (13, 24), (9, 28), (6, 25)], fill=body)
-    draw.ellipse([11, 10, 13, 14], fill=shade)
-    draw.ellipse([18, 10, 20, 14], fill=shade)
+    if not path.exists():
+        raise SystemExit(f"нет кадра набора: {path}")
 
-    if direction == "left":
-        draw.ellipse([9, 11, 11, 15], fill=shade)
-    elif direction == "right":
-        draw.ellipse([20, 11, 22, 15], fill=shade)
-
-    if step == 1:
-        image = Image.blend(image, blank(), 0.15)
-
-    return image
+    return Image.open(path).convert("RGBA")
 
 
-def draw_potion(color):
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([13, 5, 18, 9], fill=(140, 120, 96))
-    draw.rectangle([12, 8, 19, 11], fill=(196, 204, 214))
-    draw.ellipse([8, 11, 23, 28], fill=(214, 220, 230))
-    draw.ellipse([10, 15, 21, 26], fill=color)
-    draw.rectangle([12, 12, 14, 16], fill=(255, 255, 255, 120))
-    return image
+def mirror(image):
+    """Отражение по горизонтали — движение влево."""
+    return image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 
 
-def draw_coin():
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.ellipse([8, 8, 23, 23], fill=(196, 150, 40))
-    draw.ellipse([10, 10, 21, 21], fill=(240, 200, 72))
-    draw.rectangle([15, 13, 16, 19], fill=(180, 136, 32))
-    return image
+def pad(image, size):
+    """Кадр по центру прозрачного прямоугольника `size`."""
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    canvas.alpha_composite(
+        image, ((size[0] - image.width) // 2, (size[1] - image.height) // 2)
+    )
+
+    return canvas
+
+
+def rotate_to(image, direction):
+    """Поворот предмета по направлению полёта (предмет нарисован вверх)."""
+    return {
+        "up": image,
+        "down": image.transpose(Image.Transpose.ROTATE_180),
+        "left": image.transpose(Image.Transpose.ROTATE_90),
+        "right": image.transpose(Image.Transpose.ROTATE_270),
+    }[direction]
 
 
 def draw_key():
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.ellipse([8, 8, 17, 17], outline=(226, 190, 80), width=3)
-    draw.rectangle([15, 13, 22, 16], fill=(226, 190, 80))
-    draw.rectangle([20, 15, 22, 20], fill=(226, 190, 80))
-    draw.rectangle([17, 15, 19, 19], fill=(226, 190, 80))
-    return image
+    """Ключ: единственный кадр, которого в наборе нет.
 
+    Нарисован в палитре набора и по той же сетке 16×16, что и остальные
+    предметы, — `2` контур, `f` золото, `d` тень золота, `l` блик.
+    """
+    rows = [
+        "................",
+        "................",
+        ".....22222......",
+        "....2ffffl2.....",
+        "...2ff2.2fl2....",
+        "...2f2...2f2....",
+        "...2ff2.2fl2....",
+        "....2ffffl2.....",
+        ".....2ffd2......",
+        ".....2ffd2......",
+        ".....2ffd2......",
+        ".....2ffdf2.....",
+        ".....2ffdf2.....",
+        ".....2ffffl2....",
+        ".....222222.....",
+        "................",
+    ]
+    colors = {"2": OUTLINE, "f": GOLD, "d": GOLD_DARK, "l": GOLD_LIGHT}
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
 
-def draw_boot():
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([11, 8, 18, 20], fill=(120, 78, 48))
-    draw.rectangle([11, 18, 25, 24], fill=(150, 100, 60))
-    draw.rectangle([11, 22, 25, 24], fill=(88, 58, 36))
-    draw.rectangle([13, 10, 16, 12], fill=(170, 130, 90))
-    return image
+    for y, row in enumerate(rows):
+        for x, symbol in enumerate(row):
+            if symbol in colors:
+                image.putpixel((x, y), colors[symbol])
 
-
-def draw_exit(step):
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([6, 8, 25, 30], fill=(96, 96, 108))
-    draw.rectangle([9, 11, 22, 30], fill=(24, 20, 32))
-    glow = (120, 90, 180) if step == 0 else (160, 130, 220)
-    draw.ellipse([11, 13, 20, 27], fill=glow)
-    draw.ellipse([13, 17, 18, 24], fill=(240, 230, 255, 180))
-    return image
-
-
-def draw_rocket(direction):
-    image = blank()
-    draw = ImageDraw.Draw(image)
-    draw.ellipse([10, 10, 21, 21], fill=(226, 96, 48))
-    draw.ellipse([13, 13, 18, 18], fill=(255, 196, 120))
-
-    tail = {
-        "up": [14, 22, 17, 29],
-        "down": [14, 2, 17, 9],
-        "left": [22, 14, 29, 17],
-        "right": [2, 14, 9, 17],
-    }[direction]
-    draw.rectangle(tail, fill=(120, 60, 40))
     return image
 
 
 def build_frames():
-    """Все кадры атласа в порядке укладки."""
+    """Все кадры атласа в порядке укладки.
+
+    Персонаж набора нарисован анфас, отдельных видов со спины и в профиль
+    в нём нет: направление влево отличается зеркальным отражением, вверх и
+    вниз совпадают. Имена кадров при этом остаются «как в пособии».
+    """
     frames = []
+    run = [load(f"knight_m_run_anim_f{step}") for step in range(STEPS)]
 
     for direction in DIRECTIONS:
-        for step in (0, 1):
-            frames.append((f"player_{direction}_{step + 1}", draw_humanoid(PLAYER, direction, step)))
+        for step in range(STEPS):
+            frame = run[step]
+            frames.append((
+                f"player_{direction}_{step + 1}",
+                mirror(frame) if direction == "left" else frame,
+            ))
 
-    for name, palette, painter in (
-        ("skeleton", SKELETON, draw_humanoid),
-        ("goblin", GOBLIN, draw_humanoid),
-        ("ghost", GHOST, draw_ghost),
-    ):
+    for style, prefix in ENEMY_STYLES.items():
+        run = [load(f"{prefix}{step}") for step in range(STEPS)]
+
         for direction in DIRECTIONS:
-            for step in (0, 1):
-                frames.append((f"enemy_{name}_{direction}_{step + 1}", painter(palette, direction, step)))
+            for step in range(STEPS):
+                frame = run[step]
+                frames.append((
+                    f"enemy_{style}_{direction}_{step + 1}",
+                    mirror(frame) if direction == "left" else frame,
+                ))
 
-    frames.append(("bonus_heal", draw_potion((206, 64, 64))))
-    frames.append(("bonus_score", draw_coin()))
+    # Бонусы: зелье лечения, зелье скорости, сундук с очками и ключ.
+    frames.append(("bonus_heal", load("flask_big_red")))
+    frames.append(("bonus_speed", load("flask_big_green")))
+    frames.append(("bonus_score", load("chest_full_open_anim_f0")))
     frames.append(("bonus_key", draw_key()))
-    frames.append(("bonus_speed", draw_boot()))
 
-    frames.append(("exit_1", draw_exit(0)))
-    frames.append(("exit_2", draw_exit(1)))
+    frames.append(("exit_1", load("doors_leaf_closed")))
+    frames.append(("exit_2", load("doors_leaf_open")))
+
+    knife = load("weapon_knife")
 
     for direction in DIRECTIONS:
-        frames.append((f"rocket_{direction}", draw_rocket(direction)))
+        frames.append((f"rocket_{direction}", pad(rotate_to(knife, direction), ROCKET_BOX)))
 
     return frames
 
 
 def build_atlas(frames):
-    rows = (len(frames) + COLUMNS - 1) // COLUMNS
-    atlas = Image.new("RGBA", (COLUMNS * SIZE, rows * SIZE), (0, 0, 0, 0))
+    """Укладка кадров «полками»: слева направо, с переносом по ширине."""
+    placements = []
+    x = 0
+    y = 0
+    row_height = 0
+
+    for name, image in frames:
+        if x + image.width > ATLAS_WIDTH:
+            x = 0
+            y += row_height
+            row_height = 0
+
+        placements.append((name, image, x, y))
+        x += image.width
+        row_height = max(row_height, image.height)
+
+    width = ATLAS_WIDTH
+    height = y + row_height
+    atlas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     description = {"frames": {}, "meta": {}}
 
-    for index, (name, image) in enumerate(frames):
-        column = index % COLUMNS
-        row = index // COLUMNS
-        x, y = column * SIZE, row * SIZE
-        atlas.paste(image, (x, y))
+    for name, image, x, y in placements:
+        atlas.alpha_composite(image, (x, y))
         description["frames"][name] = {
-            "frame": {"x": x, "y": y, "w": SIZE, "h": SIZE},
+            "frame": {"x": x, "y": y, "w": image.width, "h": image.height},
             "rotated": False,
             "trimmed": False,
-            "spriteSourceSize": {"x": 0, "y": 0, "w": SIZE, "h": SIZE},
-            "sourceSize": {"w": SIZE, "h": SIZE},
+            "spriteSourceSize": {"x": 0, "y": 0, "w": image.width, "h": image.height},
+            "sourceSize": {"w": image.width, "h": image.height},
         }
 
     description["meta"] = {
         "app": "https://www.leshylabs.com/apps/sstool/",
-        "version": "Assassin's Dungeon sprite builder",
+        "version": "Assassin's Dungeon sprite atlas (0x72 DungeonTileset II, CC0)",
         "image": "atlas.png",
         "format": "RGBA8888",
         "size": {"w": atlas.width, "h": atlas.height},

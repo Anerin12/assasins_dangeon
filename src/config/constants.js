@@ -85,6 +85,17 @@ export const TICK_MS = 100;
 /** Размер блока карты по умолчанию; реальный берётся из JSON карты. */
 export const TILE_SIZE = 16;
 
+/**
+ * Во сколько раз мир рисуется крупнее логических координат.
+ *
+ * Вся логика игры считает координаты в блоках по 16 пикселов — так же, как
+ * карта в Tiled. Холст при этом рисует мир вдвое крупнее: спрайты и блоки
+ * нарисованы по сетке 16×16, и на экране 1280×768 они видны лучше в масштабе
+ * 2:1. Масштаб применяется только к рисованию (`ctx.setTransform` в
+ * `gameManager.draw`), поэтому размеры объектов и камеры остаются прежними.
+ */
+export const WORLD_SCALE = 2;
+
 /** Урон от шипов на карте (слой `trap`). */
 export const TRAP_DAMAGE = 10;
 
@@ -113,12 +124,25 @@ export const ATLAS = {
     image: "/assets/images/characters/atlas.png"
 };
 
+/** Направления движения в именах кадров, в порядке укладки в атласе. */
+export const SPRITE_DIRECTIONS = ["up", "down", "left", "right"];
+
+/** Кадров в цикле ходьбы: атлас собран из четырёх поз набора тайлов. */
+export const WALK_FRAMES = 4;
+
+/** Виды противников; внешний вид выбирается по номеру в имени объекта. */
+export const ENEMY_STYLES = ["skeleton", "goblin", "ghost"];
+
+function walkCycle(prefix) {
+    return SPRITE_DIRECTIONS.flatMap(direction =>
+        Array.from({ length: WALK_FRAMES }, (unused, index) => `${prefix}_${direction}_${index + 1}`)
+    );
+}
+
 /** Обязательные имена кадров — по ним проверяется целостность атласа. */
 export const SPRITE_NAMES = [
-    "player_up_1", "player_up_2",
-    "player_down_1", "player_down_2",
-    "player_left_1", "player_left_2",
-    "player_right_1", "player_right_2",
+    ...walkCycle("player"),
+    ...ENEMY_STYLES.flatMap(style => walkCycle(`enemy_${style}`)),
     "bonus_heal", "bonus_score", "bonus_key", "bonus_speed",
     "exit_1", "exit_2",
     "rocket_up", "rocket_down", "rocket_left", "rocket_right"

@@ -1,6 +1,6 @@
 import Entity from "./entity.js";
 
-/** Выход с уровня: два кадра мерцания, как и остальные объекты. */
+/** Выход с уровня: дверь набора тайлов, закрытая и открытая. */
 export default class Exit extends Entity {
     constructor() {
         super();
@@ -8,11 +8,12 @@ export default class Exit extends Entity {
         this.kind = "exit";
         this.size_x = 32;
         this.size_y = 32;
+        this.frameCount = 2;
         this.spriteName = "exit_1";
     }
 
     update() {
-        this.frame = this.frame === 1 ? 2 : 1;
+        this.nextFrame();
         this.spriteName = `exit_${this.frame}`;
     }
 }

@@ -99,7 +99,7 @@ test("игра: загрузка поднимает первый уровень 
     assert.ok(gameManager.player, "игрок создан");
     assert.equal(gameManager.player.name, "player");
     assert.ok(gameManager.entities.length > 5, "на карте есть противники и бонусы");
-    assert.equal(spriteManager.sprites.length, 42, "атлас загружен");
+    assert.equal(spriteManager.sprites.length, 74, "атлас загружен");
     assert.equal(soundManager.loaded, true, "звуки загружены");
 });
 
@@ -132,9 +132,9 @@ test("игра: бонус-ключ попадает в счётчик игро�
     gameManager.entities.length = 0;
     gameManager.entities.push(gameManager.player, key);
 
-    // Физика разбирает столкновения только при движении: подходим к бонусу
-    // вплотную и делаем шаг в него.
-    gameManager.player.pos_x = key.pos_x - 34;
+    // Физика разбирает столкновения только при движении: становимся на шаг
+    // левее бонуса и делаем шаг в него.
+    gameManager.player.pos_x = key.pos_x - gameManager.player.speed;
     gameManager.player.pos_y = key.pos_y;
     gameManager.player.move_x = 1;
     gameManager.player.update();
@@ -182,7 +182,7 @@ test("игра: выход без ключа не срабатывает", async
     gameManager.entities.push(gameManager.player, exit);
 
     gameManager.player.keys = 0;
-    gameManager.player.pos_x = exit.pos_x - 34;
+    gameManager.player.pos_x = exit.pos_x - gameManager.player.speed;
     gameManager.player.pos_y = exit.pos_y;
     gameManager.player.move_x = 1;
     gameManager.player.update();
@@ -203,7 +203,7 @@ test("игра: с ключом открывается переход на вт�
     gameManager.entities.push(gameManager.player, exit);
 
     gameManager.player.keys = 1;
-    gameManager.player.pos_x = exit.pos_x - 34;
+    gameManager.player.pos_x = exit.pos_x - gameManager.player.speed;
     gameManager.player.pos_y = exit.pos_y;
     gameManager.player.move_x = 1;
     gameManager.player.update();
