@@ -2,6 +2,7 @@ import Entity, { directionName } from "./entity.js";
 import physicManager from "../managers/physicManager.js";
 import { registry } from "../managers/registry.js";
 import soundManager from "../managers/soundManager.js";
+import { SOUNDS, TRAP_DAMAGE } from "../config/constants.js";
 
 export default class Player extends Entity {
     constructor() {
@@ -82,15 +83,18 @@ export default class Player extends Entity {
         rocket.pos_y = this.centerY + stepY * distance - rocket.size_y / 2;
 
         registry.entities.push(rocket);
-        soundManager.play("fire");
+        soundManager.play(SOUNDS.fire);
 
         return rocket;
     }
 
-    /** Урон от противника с короткой паузой, чтобы не терять здоровье за такт. */
+    /**
+     * Урон с короткой паузой, чтобы не терять здоровье за такт.
+     * Возвращает `true`, если урон действительно прошёл.
+     */
     hurt(amount) {
         if (this.damageCooldown > 0) {
-            return;
+            return false;
         }
 
         this.damageCooldown = 6;
@@ -99,6 +103,15 @@ export default class Player extends Entity {
         if (this.lifetime <= 0) {
             this.lifetime = 0;
             registry.playerDied();
+        }
+
+        return true;
+    }
+
+    /** Шипы из слоя `trap`: урон с той же паузой, что и от противника. */
+    onTouchTrap() {
+        if (this.hurt(TRAP_DAMAGE)) {
+            soundManager.play(SOUNDS.trap);
         }
     }
 

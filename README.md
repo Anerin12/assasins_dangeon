@@ -63,10 +63,10 @@ node tools/browser-check.js --url "http://localhost:3001/?autostart=1&level=1" -
 
 | № | Требование | Реализация |
 |---|---|---|
-| 1 | Минимум 2 уровня игры | `src/config/levels.js` — «Подземелья» (80×48) и «Катакомбы» (120×80); переход по выходу с ключом, `gameManager.loadLevel`, `#advanceLevel` |
+| 1 | Минимум 2 уровня игры | `src/config/levels.js` — «Подземелья» и «Катакомбы», обе 120×80; переход по выходу с ключом, `gameManager.loadLevel`, `#advanceLevel` |
 | 2 | Реализованы все менеджеры по УП | `mapManager` (гл. 2), `spriteManager` (гл. 3), `eventsManager` (гл. 4), `physicManager` (гл. 5), `gameManager` (гл. 6), `soundManager` (гл. 7) |
 | 3 | Есть таблица рекордов | `src/managers/recordManager.js` (localStorage, топ-10), экран рекордов в `src/ui/screens.js`, ввод имени после партии |
-| 4 | Есть препятствия | Стены и дверные проёмы из Tiled, ловушки с шипами (24 на втором уровне), урон и временная неуязвимость |
+| 4 | Есть препятствия | Стены и дверные проёмы из Tiled, ловушки с шипами (24 и 26 штук на уровнях): стоя на шипах, игрок теряет здоровье |
 | 5 | Есть «интеллектуальные» противники и «бонусы» | `src/ai/pathfinding.js` (BFS), `src/entity/enemy.js` — три вида противников с преследованием по маршруту; четыре вида бонусов в `src/entity/bonus.js` |
 | 6 | Используются tiles с редактором Tiled | Карты и наборы блоков в `tiled_prj/`, экспорт в `public/assets/maps/`; слои `flor`, `wall_horisontal`, `wall_ver`, `door`, `trap`, `price` и объектные слои |
 | — | Отчёт: постановка задачи, описание решения, скриншот | `REPORT.md`, снимки в `docs/screenshots/`, сборка `.docx` скриптом `_tools/build_report.py` |
@@ -129,7 +129,8 @@ assasins_dangeon/
 ```bash
 python3 -I _tools/build_sprites.py --sheet /tmp/sheet.png   # атлас спрайтов
 python3 -I _tools/make_sounds.py                            # звуковые эффекты
-python3 -I _tools/build_level2.py --preview /tmp/map.png    # карта второго уровня
+python3 -I _tools/build_levels.py                           # обе карты уровней
+python3 -I _tools/build_levels.py --level 2 --preview /tmp/map.png   # превью одной карты
 python3 -I _tools/build_report.py                           # отчёт в формате .docx
 ```
 

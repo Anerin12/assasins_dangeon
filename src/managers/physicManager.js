@@ -1,5 +1,6 @@
 import mapManager from "./mapManager.js";
 import { registry } from "./registry.js";
+import { LAYERS, TILE_EMPTY } from "../config/constants.js";
 
 /**
  * Менеджер физики объектов (п. 5.2 учебного пособия).
@@ -19,6 +20,10 @@ class PhysicManager {
      * `"break"` — движение упёрлось в препятствие, `"move"` — сдвиг выполнен.
      */
     update(obj) {
+        // Шипы не мешают движению, но ранят. Проверка идёт до выхода по
+        // нулевой скорости, поэтому стоять на шипах тоже опасно.
+        this.#touchTrap(obj);
+
         if (obj.move_x === 0 && obj.move_y === 0) {
             return "stop";
         }
@@ -52,6 +57,21 @@ class PhysicManager {
         }
 
         return "break";
+    }
+
+    /** Сообщает объекту, что он стоит на шипах. */
+    #touchTrap(obj) {
+        const { centerX, centerY } = obj;
+
+        if (!mapManager.isInside(centerX, centerY)) {
+            return;
+        }
+
+        const gid = mapManager.getTilesetIdx(centerX, centerY, LAYERS.TRAP);
+
+        if (gid !== TILE_EMPTY) {
+            obj.onTouchTrap?.(gid);
+        }
     }
 
     /**

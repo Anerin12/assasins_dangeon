@@ -463,9 +463,16 @@ test("mapManager.loadMap: загружает карту уровня и её т�
 
     await mapManager.loadMap("/assets/maps/level-1.json");
 
-    assert.equal(mapManager.xCount, 80);
-    assert.equal(mapManager.yCount, 48);
-    assert.deepEqual(mapManager.mapSize, { x: 1280, y: 768 });
+    // Размеры сверяются с самим файлом карты, а не с числами в тесте:
+    // карты пересобираются скриптом, и их размер может меняться.
+    const map = readJson(REAL_MAP);
+
+    assert.equal(mapManager.xCount, map.width);
+    assert.equal(mapManager.yCount, map.height);
+    assert.deepEqual(mapManager.mapSize, {
+        x: map.width * map.tilewidth,
+        y: map.height * map.tileheight
+    });
     assert.equal(mapManager.jsonLoaded, true);
     assert.equal(mapManager.imgLoaded, true);
     assert.equal(mapManager.tilesets.length, 3);

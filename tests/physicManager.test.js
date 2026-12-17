@@ -29,7 +29,7 @@ function tileLayer(name, data, width) {
     };
 }
 
-/** Карта 8×4: пол везде, стена в блоке (4, 1). */
+/** Карта 8×4: пол везде, стена в блоке (4, 1), шипы в блоке (2, 1). */
 function useWorld() {
     const width = 8;
 
@@ -44,6 +44,12 @@ function useWorld() {
             tileLayer(LAYERS.WALL_HORIZONTAL, [
                 0, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 9, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0
+            ], width),
+            tileLayer(LAYERS.TRAP, [
+                0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 7, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, 0, 0,
                 0, 0, 0, 0, 0, 0, 0, 0
             ], width)
@@ -130,6 +136,47 @@ test("physicManager.update: граница карты непроходима", (
     assert.equal(physicManager.update(entity), "break");
     assert.equal(entity.pos_x, 0);
     assert.equal(blocked, true);
+});
+
+test("physicManager: шаг на ловушку не мешает движению, но ранит", () => {
+    const entity = makeEntity(16, 16);
+
+    entity.speed = 16;
+    entity.move_x = 1;
+
+    const traps = [];
+    entity.onTouchTrap = gid => traps.push(gid);
+
+    assert.equal(physicManager.update(entity), "move", "ловушка не блокирует движение");
+    assert.equal(entity.pos_x, 32);
+    assert.deepEqual(traps, [], "на прежнем блоке шипов не было");
+
+    physicManager.update(entity);
+
+    assert.deepEqual(traps, [7], "стоя на шипах, объект получает урон");
+});
+
+test("physicManager: шипы под стоящим объектом срабатывают без движения", () => {
+    const entity = makeEntity(32, 16);
+
+    let trapped = null;
+    entity.onTouchTrap = gid => { trapped = gid; };
+
+    assert.equal(physicManager.update(entity), "stop");
+    assert.equal(trapped, 7, "проверка идёт до выхода по нулевой скорости");
+});
+
+test("physicManager: на обычном полу ловушка не срабатывает", () => {
+    const entity = makeEntity(0, 16);
+
+    let trapped = false;
+    entity.onTouchTrap = () => { trapped = true; };
+
+    physicManager.update(entity);
+    entity.move_x = 1;
+    physicManager.update(entity);
+
+    assert.equal(trapped, false);
 });
 
 test("physicManager.entityAtXY: находит пересечение и пропускает себя", () => {

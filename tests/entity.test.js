@@ -9,6 +9,7 @@ import Exit from "../src/entity/exit.js";
 import Rocket from "../src/entity/rocket.js";
 import gameManager from "../src/managers/gameManager.js";
 import mapManager from "../src/managers/mapManager.js";
+import { TRAP_DAMAGE } from "../src/config/constants.js";
 
 beforeEach(() => {
     gameManager.entities.length = 0;
@@ -159,6 +160,31 @@ test("Player.onTouchEntity: бонус применяется, противни�
 
     player.onTouchEntity({ kind: "enemy", damage: 15 });
     assert.equal(player.lifetime, 85);
+});
+
+test("Player.onTouchTrap: шипы отнимают здоровье с паузой", () => {
+    const player = new Player();
+
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE);
+
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 100 - TRAP_DAMAGE, "второй урон в том же такте не проходит");
+});
+
+test("Player.onTouchTrap: шипы могут убить игрока", () => {
+    const player = new Player();
+
+    let died = false;
+    gameManager.playerDied = () => { died = true; };
+
+    player.lifetime = TRAP_DAMAGE - 1;
+    player.onTouchTrap(133);
+
+    assert.equal(player.lifetime, 0);
+    assert.equal(died, true);
 });
 
 test("Player.onTouchEntity: выход запускает попытку завершить уровень", () => {

@@ -10,7 +10,7 @@ import soundManager from "../src/managers/soundManager.js";
 import eventsManager from "../src/managers/eventsManager.js";
 import { registry } from "../src/managers/registry.js";
 import { RecordManager } from "../src/managers/recordManager.js";
-import { ACTIONS, SOUNDS } from "../src/config/constants.js";
+import { ACTIONS, LAYERS, SOUNDS } from "../src/config/constants.js";
 import { LEVELS } from "../src/config/levels.js";
 import { MockContext } from "./helpers/mockContext.js";
 import { createMockElement, installMockDom } from "./helpers/mockDom.js";
@@ -141,6 +141,33 @@ test("игра: бонус-ключ попадает в счётчик игро�
 
     assert.equal(gameManager.player.keys, 1);
     assert.ok(gameManager.score > 0, "за бонус начислены очки");
+});
+
+test("игра: шипы на карте ранят игрока", async (t) => {
+    const { canvas } = installBrowser(t);
+
+    gameManager.init(canvas);
+    await gameManager.loadAll();
+
+    // Первый блок шипов на карте.
+    const traps = mapManager.getTileLayer(LAYERS.TRAP);
+    const index = traps.data.findIndex(gid => gid !== 0);
+
+    assert.ok(index >= 0, "на карте есть шипы");
+
+    const x = (index % mapManager.xCount) * mapManager.tSize.x;
+    const y = Math.floor(index / mapManager.xCount) * mapManager.tSize.y;
+
+    // Ставим игрока так, чтобы его центр оказался на блоке шипов.
+    gameManager.player.pos_x = x + mapManager.tSize.x / 2 - gameManager.player.size_x / 2;
+    gameManager.player.pos_y = y + mapManager.tSize.y / 2 - gameManager.player.size_y / 2;
+    gameManager.player.damageCooldown = 0;
+
+    const before = gameManager.player.lifetime;
+
+    gameManager.player.update();
+
+    assert.equal(gameManager.player.lifetime, before - 10, "шипы отняли здоровье");
 });
 
 test("игра: выход без ключа не срабатывает", async (t) => {

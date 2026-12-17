@@ -4,6 +4,7 @@ import mapManager from "../managers/mapManager.js";
 import soundManager from "../managers/soundManager.js";
 import { findPath } from "../ai/pathfinding.js";
 import { registry } from "../managers/registry.js";
+import { SOUNDS } from "../config/constants.js";
 
 const STYLES = ["skeleton", "goblin", "ghost"];
 
@@ -147,7 +148,7 @@ export default class Enemy extends Entity {
         if (this.lifetime <= 0) {
             this.lifetime = 0;
             registry.addScore(50);
-            soundManager.play("enemyDown");
+            soundManager.play(SOUNDS.enemyDown);
             this.kill();
         }
     }
